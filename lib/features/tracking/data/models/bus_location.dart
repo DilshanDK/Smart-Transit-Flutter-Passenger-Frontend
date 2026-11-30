@@ -6,6 +6,7 @@ class BusLocation {
   final double longitude;
   final double heading;
   final double speed;
+  final String? direction;
   final DateTime updatedAt;
 
   const BusLocation({
@@ -16,6 +17,7 @@ class BusLocation {
     required this.longitude,
     required this.heading,
     required this.speed,
+    this.direction,
     required this.updatedAt,
   });
 }

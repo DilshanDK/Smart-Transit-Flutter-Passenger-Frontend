@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:ui' as ui;
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -74,6 +75,36 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
 
   // Stores active animation controllers and animated coordinates for each bus
   final Map<String, _BusAnimationHelper> _busAnimations = {};
+
+  // Direction inference and distance tracking
+  double? _prevBusLat;
+  bool? _inferredIsToKandy;
+  List<double> _routeCumDist = [];
+
+  double _getLatLngDistance(double lat1, double lng1, double lat2, double lng2) {
+    const double R = 6371.0;
+    final dLat = (lat2 - lat1) * math.pi / 180.0;
+    final dLng = (lng2 - lng1) * math.pi / 180.0;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1 * math.pi / 180.0) *
+            math.cos(lat2 * math.pi / 180.0) *
+            math.sin(dLng / 2) *
+            math.sin(dLng / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return R * c;
+  }
+
+  void _calculateCumDist() {
+    _routeCumDist.clear();
+    if (_routePolyline.isEmpty) return;
+    _routeCumDist.add(0.0);
+    for (int i = 1; i < _routePolyline.length; i++) {
+      final p1 = _routePolyline[i - 1];
+      final p2 = _routePolyline[i];
+      final dist = _getLatLngDistance(p1.latitude, p1.longitude, p2.latitude, p2.longitude);
+      _routeCumDist.add(_routeCumDist.last + dist);
+    }
+  }
 
   @override
   void initState() {
@@ -199,6 +230,8 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
         _routeStops = _fallback593Stops;
       });
     }
+
+    _calculateCumDist();
   }
 
   /// Focuses map camera on the leading bus
@@ -387,6 +420,15 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
       return;
     }
 
+    // Direction Inference
+    final firstBus = buses.first;
+    if (firstBus.direction == null) {
+      if (_prevBusLat != null && (firstBus.latitude - _prevBusLat!).abs() > 0.00005) {
+        _inferredIsToKandy = firstBus.latitude < _prevBusLat!;
+      }
+    }
+    _prevBusLat = firstBus.latitude;
+
     // 2. Setup or update animations
     for (final bus in buses) {
       final id = bus.driverId as String;
@@ -518,6 +560,7 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
           child: BlocBuilder<TrackingBloc, TrackingState>(
             builder: (context, state) {
               final buses = state.buses.values.toList();
+              final primaryBus = buses.isNotEmpty ? buses.first : null;
 
               // Map animators to active Marker instances
               final markers = <Marker>{};
@@ -876,6 +919,152 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
                       ],
                     ),
                   ),
+
+                  // ── ETA Bottom Sheet ──
+                  if (primaryBus != null && _routePolyline.isNotEmpty && _routeCumDist.isNotEmpty)
+                    Builder(builder: (context) {
+                      bool isToKandy = true;
+                      if (primaryBus.direction != null) {
+                        isToKandy = primaryBus.direction!.toUpperCase().contains('KANDY');
+                      } else if (_inferredIsToKandy != null) {
+                        isToKandy = _inferredIsToKandy!;
+                      } else {
+                        isToKandy = false;
+                      }
+
+                      double busKm = 0.0;
+                      double minD = double.infinity;
+                      int bestIdx = 0;
+                      for (int i = 0; i < _routePolyline.length; i++) {
+                        final c = _routePolyline[i];
+                        final dLat = c.latitude - primaryBus.latitude;
+                        final dLng = c.longitude - primaryBus.longitude;
+                        final dSq = dLat * dLat + dLng * dLng;
+                        if (dSq < minD) {
+                          minD = dSq;
+                          bestIdx = i;
+                        }
+                      }
+                      if (bestIdx < _routeCumDist.length) {
+                        busKm = _routeCumDist[bestIdx];
+                      }
+
+                      List<_RouteStopData> orderedStops = List.from(_routeStops);
+                      if (isToKandy) {
+                        orderedStops = orderedStops.reversed.toList();
+                      }
+
+                      return DraggableScrollableSheet(
+                        initialChildSize: 0.3,
+                        minChildSize: 0.1,
+                        maxChildSize: 0.6,
+                        builder: (BuildContext context, ScrollController scrollController) {
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black12,
+                                  blurRadius: 10,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              children: [
+                                const SizedBox(height: 12),
+                                Container(
+                                  width: 40,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: isDark ? Colors.white24 : Colors.black26,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.directions_bus, color: Color(0xFF28A745)),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        isToKandy ? 'Towards Kandy' : 'Towards Matale',
+                                        style: GoogleFonts.inter(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                          color: isDark ? Colors.white : Colors.black87,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Divider(),
+                                Expanded(
+                                  child: ListView.builder(
+                                    controller: scrollController,
+                                    itemCount: orderedStops.length,
+                                    padding: const EdgeInsets.symmetric(vertical: 8),
+                                    itemBuilder: (context, index) {
+                                      final stop = orderedStops[index];
+                                      final diff = isToKandy
+                                          ? stop.distanceFromStart - busKm
+                                          : busKm - stop.distanceFromStart;
+
+                                      final isPast = diff > 0.35;
+                                      final isAtStop = diff.abs() <= 0.35;
+
+                                      return ListTile(
+                                        leading: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Icon(
+                                              isAtStop ? Icons.my_location : Icons.location_on,
+                                              color: isPast
+                                                  ? Colors.grey
+                                                  : isAtStop
+                                                      ? const Color(0xFF28A745)
+                                                      : const Color(0xFF007AFF),
+                                            ),
+                                          ],
+                                        ),
+                                        title: Text(
+                                          stop.name,
+                                          style: GoogleFonts.inter(
+                                            fontWeight: isAtStop ? FontWeight.bold : FontWeight.w500,
+                                            color: isPast
+                                                ? Colors.grey
+                                                : isDark
+                                                    ? Colors.white
+                                                    : Colors.black87,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          isPast
+                                              ? 'Passed'
+                                              : isAtStop
+                                                  ? 'At Stop'
+                                                  : '${(diff.abs() / (math.max(1, primaryBus.speed)) * 60).toStringAsFixed(0)} mins away',
+                                          style: GoogleFonts.inter(
+                                            color: isPast
+                                                ? Colors.grey
+                                                : isAtStop
+                                                    ? const Color(0xFF28A745)
+                                                    : const Color(0xFF007AFF),
+                                          ),
+                                        ),
+                                        trailing: isPast ? const Icon(Icons.check, color: Colors.grey) : null,
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      );
+                    }),
                 ],
               );
             },

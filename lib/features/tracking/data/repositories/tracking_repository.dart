@@ -78,6 +78,7 @@ class TrackingRepository {
         longitude: _asDouble(payload['longitude']),
         heading: _asDouble(payload['heading']),
         speed: _asDouble(payload['speed']),
+        direction: payload['direction']?.toString(),
         updatedAt: DateTime.tryParse(payload['updatedAt'] ?? '') ?? DateTime.now(),
       );
 
