@@ -9,6 +9,7 @@ import '../../wallet/bloc/wallet_event.dart';
 import '../../wallet/bloc/wallet_state.dart';
 import '../../../core/models/models.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
+import 'package:payhere_mobilesdk_flutter/payhere_mobilesdk_flutter.dart';
 
 class WalletTab extends StatelessWidget {
   const WalletTab({super.key});
@@ -21,6 +22,8 @@ class WalletTab extends StatelessWidget {
       listener: (context, state) {
         if (state is PaymentIntentSuccess) {
           _presentStripeSheet(context, state.clientSecret);
+        } else if (state is PayHereInitSuccess) {
+          _presentPayHereCheckout(context, state.paymentObject);
         } else if (state is WalletError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -41,6 +44,9 @@ class WalletTab extends StatelessWidget {
             balance = state.balance;
             transactions = state.transactions;
           } else if (state is PaymentIntentSuccess) {
+            balance = state.balance;
+            transactions = state.transactions;
+          } else if (state is PayHereInitSuccess) {
             balance = state.balance;
             transactions = state.transactions;
           }
@@ -191,6 +197,7 @@ class WalletTab extends StatelessWidget {
   void _showTopUpSheet(BuildContext context) {
     final amounts = [500.0, 1000.0, 2000.0, 5000.0];
     double selected = 500.0;
+    String selectedGateway = 'PAYHERE';
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     showModalBottomSheet(
@@ -217,8 +224,8 @@ class WalletTab extends StatelessWidget {
                   const SizedBox(height: 20),
                   Text('Top Up Wallet', style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87)),
                   const SizedBox(height: 6),
-                  Text('Select an amount to add to your wallet', style: GoogleFonts.inter(color: isDark ? Colors.white54 : Colors.black54, fontSize: 13)),
-                  const SizedBox(height: 20),
+                  Text('Select an amount and payment gateway', style: GoogleFonts.inter(color: isDark ? Colors.white54 : Colors.black54, fontSize: 13)),
+                  const SizedBox(height: 18),
                   Wrap(
                     spacing: 12,
                     runSpacing: 12,
@@ -242,6 +249,88 @@ class WalletTab extends StatelessWidget {
                       ),
                     )).toList(),
                   ),
+                  const SizedBox(height: 20),
+                  Text('Payment Method', style: GoogleFonts.inter(color: isDark ? Colors.white70 : Colors.black87, fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setLocalState(() => selectedGateway = 'PAYHERE'),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: selectedGateway == 'PAYHERE'
+                                  ? const Color(0xFF28A745).withOpacity(0.14)
+                                  : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.03)),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selectedGateway == 'PAYHERE'
+                                    ? const Color(0xFF28A745)
+                                    : (isDark ? Colors.white.withOpacity(0.1) : Colors.black.withOpacity(0.08)),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'PayHere',
+                                  style: GoogleFonts.inter(
+                                    color: selectedGateway == 'PAYHERE' ? const Color(0xFF28A745) : (isDark ? Colors.white : Colors.black87),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'LKR · Sri Lanka',
+                                  style: GoogleFonts.inter(color: isDark ? Colors.white54 : Colors.black54, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setLocalState(() => selectedGateway = 'STRIPE'),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: selectedGateway == 'STRIPE'
+                                  ? const Color(0xFF28A745).withOpacity(0.14)
+                                  : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.03)),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selectedGateway == 'STRIPE'
+                                    ? const Color(0xFF28A745)
+                                    : (isDark ? Colors.white.withOpacity(0.1) : Colors.black.withOpacity(0.08)),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Stripe',
+                                  style: GoogleFonts.inter(
+                                    color: selectedGateway == 'STRIPE' ? const Color(0xFF28A745) : (isDark ? Colors.white : Colors.black87),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'International Cards',
+                                  style: GoogleFonts.inter(color: isDark ? Colors.white54 : Colors.black54, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
@@ -249,13 +338,20 @@ class WalletTab extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: () {
                         Navigator.pop(ctx);
-                        context.read<WalletBloc>().add(CreatePaymentIntentRequested(selected));
+                        if (selectedGateway == 'PAYHERE') {
+                          context.read<WalletBloc>().add(InitPayHerePaymentRequested(selected));
+                        } else {
+                          context.read<WalletBloc>().add(CreatePaymentIntentRequested(selected));
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF28A745),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
-                      child: Text('Pay LKR ${selected.toInt()}', style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                      child: Text(
+                        'Pay LKR ${selected.toInt()} (${selectedGateway == 'PAYHERE' ? 'PayHere' : 'Stripe'})',
+                        style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
                     ),
                   ),
                 ],
@@ -264,6 +360,49 @@ class WalletTab extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  void _presentPayHereCheckout(
+    BuildContext context,
+    Map<String, dynamic> paymentObject,
+  ) {
+    final normalized = Map<String, dynamic>.from(paymentObject);
+    final rawAmount = normalized['amount'];
+    if (rawAmount is String) {
+      normalized['amount'] = double.tryParse(rawAmount) ?? 500.0;
+    }
+
+    PayHere.startPayment(
+      normalized,
+      (paymentId) {
+        if (!context.mounted) return;
+        context.read<WalletBloc>().add(const LoadWalletRequested());
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('PayHere payment complete ($paymentId)! Wallet updating...'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      },
+      (error) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('PayHere error: $error'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      },
+      () {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('PayHere checkout dismissed.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      },
     );
   }
 
@@ -310,6 +449,20 @@ class _TransactionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isTopUp = tx.isTopUp;
+    final Color statusColor = tx.isFailed
+        ? Colors.redAccent
+        : tx.isPending
+            ? Colors.amber
+            : (isTopUp ? const Color(0xFF28A745) : Colors.redAccent);
+    final IconData statusIcon = tx.isFailed
+        ? Icons.error_outline_rounded
+        : tx.isPending
+            ? Icons.schedule_rounded
+            : (isTopUp ? Icons.add_circle_outline_rounded : Icons.remove_circle_outline_rounded);
+    final String amountPrefix = !isTopUp
+        ? '- '
+        : (tx.isSucceeded ? '+ ' : '');
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -323,12 +476,12 @@ class _TransactionCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: (isTopUp ? const Color(0xFF28A745) : Colors.redAccent).withOpacity(0.1),
+              color: statusColor.withOpacity(0.1),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              isTopUp ? Icons.add_circle_outline_rounded : Icons.remove_circle_outline_rounded,
-              color: isTopUp ? const Color(0xFF28A745) : Colors.redAccent,
+              statusIcon,
+              color: statusColor,
               size: 20,
             ),
           ),
@@ -337,8 +490,39 @@ class _TransactionCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(isTopUp ? 'Wallet Top Up' : 'Journey Deduction',
-                    style: GoogleFonts.inter(color: isDark ? Colors.white : Colors.black87, fontSize: 13, fontWeight: FontWeight.w600)),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        tx.displayTitle,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          color: isDark ? Colors.white : Colors.black87,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (!tx.isSucceeded) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: statusColor.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          tx.isFailed ? 'FAILED' : 'PENDING',
+                          style: GoogleFonts.inter(
+                            color: statusColor,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: 3),
                 Text(
                   '${tx.createdAt.day}/${tx.createdAt.month}/${tx.createdAt.year}',
@@ -348,11 +532,12 @@ class _TransactionCard extends StatelessWidget {
             ),
           ),
           Text(
-            '${isTopUp ? '+' : '-'} LKR ${tx.amount.toStringAsFixed(2)}',
+            '${amountPrefix}LKR ${tx.amount.toStringAsFixed(2)}',
             style: GoogleFonts.inter(
-              color: isTopUp ? const Color(0xFF28A745) : Colors.redAccent,
+              color: statusColor,
               fontSize: 14,
               fontWeight: FontWeight.bold,
+              decoration: tx.isFailed ? TextDecoration.lineThrough : null,
             ),
           ),
         ],

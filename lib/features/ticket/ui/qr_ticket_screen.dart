@@ -10,6 +10,8 @@ import '../bloc/ticket_event.dart';
 import '../bloc/ticket_state.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import '../../payment/data/repositories/payment_repository.dart';
+import '../../wallet/bloc/wallet_bloc.dart';
+import '../../wallet/bloc/wallet_event.dart';
 
 
 
@@ -167,8 +169,11 @@ ElevatedButton(
     if (context.read<TicketBloc>().state.isLoading) return;
     final repo = RepositoryProvider.of<PaymentRepository>(context);
     try {
-      // Example amount: 500 cents = $5
-      final clientSecret = await repo.createPaymentIntent(amount: 500);
+      // Standard LKR 500 quick top-up
+      final clientSecret = await repo.createPaymentIntent(
+        amount: 500,
+        currency: 'lkr',
+      );
       await Stripe.instance.initPaymentSheet(
         paymentSheetParameters: SetupPaymentSheetParameters(
           paymentIntentClientSecret: clientSecret,
@@ -180,8 +185,9 @@ ElevatedButton(
       );
       await Stripe.instance.presentPaymentSheet();
       if (!context.mounted) return;
+      context.read<WalletBloc>().add(const LoadWalletRequested());
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Payment successful!')),
+        const SnackBar(content: Text('Top-up payment successful!')),
       );
     } on StripeException catch (e) {
       if (!context.mounted) return;

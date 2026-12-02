@@ -105,4 +105,47 @@ class WalletRepository {
       throw Exception('Payment initialization failed');
     }
   }
+
+  Future<Map<String, dynamic>> initPayHerePayment(double amount) async {
+    try {
+      final response = await _apiClient.dio.post(
+        '/payment/payhere/init',
+        data: {'amount': amount, 'currency': 'LKR', 'platform': 'APP'},
+      );
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final payload = Map<String, dynamic>.from(response.data as Map);
+        final rawAmount = payload['amount'];
+        if (rawAmount is String) {
+          payload['amount'] = double.tryParse(rawAmount) ?? amount;
+        } else if (rawAmount is int) {
+          payload['amount'] = rawAmount.toDouble();
+        }
+        return payload;
+      }
+      throw Exception('Failed to initialize PayHere payment');
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data?['message'] ?? 'Failed to initialize PayHere payment',
+      );
+    } catch (_) {
+      throw Exception('PayHere payment initialization failed');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getPassengerJourneys() async {
+    try {
+      final response = await _apiClient.dio.get('/journey/passenger/history');
+      if (response.statusCode == 200 && response.data is List) {
+        return (response.data as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      throw Exception('Failed to load passenger journeys');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data?['message'] ?? 'Failed to load journeys');
+    } catch (_) {
+      throw Exception('An unexpected error occurred while fetching journeys.');
+    }
+  }
 }

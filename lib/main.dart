@@ -40,11 +40,14 @@ Future<void> _initAppServices() async {
   }
 
   try {
-    final key = dotenv.env['STRIPE_PUBLISHABLE_KEY'] ?? 'pk_test_51TZ6vJ8PKebNGkX2IP8gkHL0vkzjo3yvf0MEUHPMmx1yOWGzdOdRnIrezjKUGCz6aWqpzDwiNCSrhfH3gC3H6a1p00VhqzR3oK';
-    debugPrint('🔑 Stripe Key Loaded (length: ${key.length}): ${key.length > 15 ? key.substring(0, 15) : key}...');
-    Stripe.publishableKey = key;
-    await Stripe.instance.applySettings();
-    debugPrint('✅ Stripe initialized successfully');
+    final key = dotenv.env['STRIPE_PUBLISHABLE_KEY']?.trim();
+    if (key != null && key.isNotEmpty) {
+      Stripe.publishableKey = key;
+      await Stripe.instance.applySettings();
+      debugPrint('✅ Stripe initialized successfully');
+    } else {
+      debugPrint('⚠️ STRIPE_PUBLISHABLE_KEY missing in .env; Stripe payments disabled');
+    }
   } catch (e) {
     debugPrint('❌ Stripe initialization failed: $e');
   }

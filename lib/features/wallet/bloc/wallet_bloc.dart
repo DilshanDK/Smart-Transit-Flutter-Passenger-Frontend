@@ -12,6 +12,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   WalletBloc({required this.walletRepository}) : super(const WalletInitial()) {
     on<LoadWalletRequested>(_onLoadWalletRequested);
     on<CreatePaymentIntentRequested>(_onCreatePaymentIntentRequested);
+    on<InitPayHerePaymentRequested>(_onInitPayHerePaymentRequested);
     on<RefreshBalanceRequested>(_onRefreshBalanceRequested);
     on<ResetWallet>((event, emit) => emit(const WalletInitial()));
 
@@ -53,6 +54,9 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     } else if (currentState is PaymentIntentSuccess) {
       balance = currentState.balance;
       transactions = currentState.transactions;
+    } else if (currentState is PayHereInitSuccess) {
+      balance = currentState.balance;
+      transactions = currentState.transactions;
     }
 
     emit(const WalletLoading());
@@ -60,6 +64,39 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
       final clientSecret = await walletRepository.createPaymentIntent(event.amount);
       emit(PaymentIntentSuccess(
         clientSecret: clientSecret,
+        balance: balance,
+        transactions: List.from(transactions),
+      ));
+    } catch (e) {
+      emit(WalletError(e.toString().replaceAll('Exception: ', '')));
+      emit(WalletLoaded(balance: balance, transactions: List.from(transactions)));
+    }
+  }
+
+  Future<void> _onInitPayHerePaymentRequested(
+    InitPayHerePaymentRequested event,
+    Emitter<WalletState> emit,
+  ) async {
+    final currentState = state;
+    double balance = 0.0;
+    var transactions = const <Transaction>[];
+
+    if (currentState is WalletLoaded) {
+      balance = currentState.balance;
+      transactions = currentState.transactions;
+    } else if (currentState is PaymentIntentSuccess) {
+      balance = currentState.balance;
+      transactions = currentState.transactions;
+    } else if (currentState is PayHereInitSuccess) {
+      balance = currentState.balance;
+      transactions = currentState.transactions;
+    }
+
+    emit(const WalletLoading());
+    try {
+      final paymentObject = await walletRepository.initPayHerePayment(event.amount);
+      emit(PayHereInitSuccess(
+        paymentObject: paymentObject,
         balance: balance,
         transactions: List.from(transactions),
       ));
@@ -81,6 +118,9 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
       currentBalance = currentState.balance;
       currentTransactions = currentState.transactions;
     } else if (currentState is PaymentIntentSuccess) {
+      currentBalance = currentState.balance;
+      currentTransactions = currentState.transactions;
+    } else if (currentState is PayHereInitSuccess) {
       currentBalance = currentState.balance;
       currentTransactions = currentState.transactions;
     }

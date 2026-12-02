@@ -1,4 +1,4 @@
-// ignore_for_file: unused_import, deprecated_member_use
+// ignore_for_file: prefer_final_fields, unused_import, deprecated_member_use
 
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -65,6 +65,7 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
   BitmapDescriptor? _stopIcon;
   List<LatLng> _routePolyline = [];
   List<_RouteStopData> _routeStops = [];
+  List<Map<String, String>> _availableRoutes = [];
   LatLng? _userLatLng;
   StreamSubscription<Position>? _positionStreamSubscription;
   bool _isMapLockedToUser = false;
@@ -114,9 +115,48 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
     );
     _loadMarkerIcons();
     _requestLocationPermission();
+    _fetchAvailableRoutes();
     _fetchRouteData(_routeController.text);
-    // Auto-connect telemetry for Route 593
+    // Auto-connect telemetry for initial route
     _trackingBloc.add(StartTrackingRequested(_routeController.text));
+  }
+
+  Future<void> _fetchAvailableRoutes() async {
+    try {
+      final response = await ApiClient().dio.get('/routes');
+      if (response.statusCode == 200 && response.data is List) {
+        final raw = response.data as List;
+        final parsed = raw
+            .whereType<Map>()
+            .map((r) => {
+                  'routeId': (r['routeId'] ?? '').toString(),
+                  'routeName': (r['routeName'] ?? '').toString(),
+                  'startTerminal': (r['startTerminal'] ?? '').toString(),
+                  'endTerminal': (r['endTerminal'] ?? '').toString(),
+                })
+            .where((r) => r['routeId']!.isNotEmpty)
+            .toList();
+
+        if (!mounted || parsed.isEmpty) return;
+        setState(() => _availableRoutes = parsed);
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading route list: $e');
+    }
+  }
+
+  void _selectRoute(String routeId) {
+    final cleanId = routeId.trim();
+    if (cleanId.isEmpty) return;
+    _routeController.text = cleanId;
+    _trackingBloc.add(StartTrackingRequested(cleanId));
+    _fetchRouteData(cleanId);
+    setState(() {
+      _hasInitialBusFocusDone = false;
+      _isMapLockedToBus = true;
+      _isMapLockedToUser = false;
+    });
+    _focusOnBus(forceZoom: true);
   }
 
   void _centerMapOnUser() {
@@ -689,19 +729,7 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
                             ElevatedButton(
                               onPressed: state.isConnecting
                                   ? null
-                                  : () {
-                                      final routeId = _routeController.text.trim();
-                                      context.read<TrackingBloc>().add(
-                                            StartTrackingRequested(routeId),
-                                          );
-                                      _fetchRouteData(routeId);
-                                      setState(() {
-                                        _hasInitialBusFocusDone = false;
-                                        _isMapLockedToBus = true;
-                                        _isMapLockedToUser = false;
-                                      });
-                                      _focusOnBus(forceZoom: true);
-                                    },
+                                  : () => _selectRoute(_routeController.text),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF28A745),
                                 minimumSize: const Size(80, 48), // Overrides the global infinite width theme
@@ -720,6 +748,46 @@ class _TrackingScreenState extends State<TrackingScreen> with TickerProviderStat
                           ],
                         ),
                       ),
+                      if (_availableRoutes.isNotEmpty)
+                        SizedBox(
+                          height: 36,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            itemCount: _availableRoutes.length,
+                            separatorBuilder: (_, _) => const SizedBox(width: 8),
+                            itemBuilder: (_, idx) {
+                              final route = _availableRoutes[idx];
+                              final id = route['routeId'] ?? '';
+                              final selected = _routeController.text.trim().toUpperCase() == id.toUpperCase();
+                              final routeLabel = route['startTerminal']!.isNotEmpty && route['endTerminal']!.isNotEmpty
+                                  ? '$id · ${route['startTerminal']} → ${route['endTerminal']}'
+                                  : id;
+                              return ChoiceChip(
+                                label: Text(
+                                  routeLabel,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: selected
+                                        ? Colors.white
+                                        : (isDark ? Colors.white70 : Colors.black87),
+                                  ),
+                                ),
+                                selected: selected,
+                                selectedColor: const Color(0xFF28A745),
+                                backgroundColor: isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.05),
+                                side: BorderSide(
+                                  color: selected
+                                      ? const Color(0xFF28A745)
+                                      : (isDark ? Colors.white12 : Colors.black12),
+                                ),
+                                onSelected: (_) => _selectRoute(id),
+                              );
+                            },
+                          ),
+                        ),
+                      if (_availableRoutes.isNotEmpty) const SizedBox(height: 8),
                       if (state.error != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

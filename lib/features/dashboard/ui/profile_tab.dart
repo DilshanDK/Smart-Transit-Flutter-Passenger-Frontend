@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/bloc/auth_state.dart';
+import '../../auth/data/repositories/auth_repository.dart';
 import '../../../core/theme/theme_cubit.dart';
 
 class ProfileTab extends StatelessWidget {
@@ -104,9 +105,28 @@ class ProfileTab extends StatelessWidget {
               const SizedBox(height: 32),
 
               // ── Settings Tiles ──
-              _SettingsTile(icon: Icons.person_outline_rounded, label: 'Edit Profile', onTap: () {}),
-              _SettingsTile(icon: Icons.nfc_rounded, label: 'Linked NFC Card', subtitle: nfcUid ?? 'Not linked', onTap: () {}),
-              _SettingsTile(icon: Icons.notifications_outlined, label: 'Notifications', onTap: () {}),
+              _SettingsTile(
+                icon: Icons.person_outline_rounded,
+                label: 'Edit Profile',
+                onTap: () => _showEditProfileDialog(context, name),
+              ),
+              _SettingsTile(
+                icon: Icons.nfc_rounded,
+                label: 'Linked NFC Card',
+                subtitle: (nfcUid != null && nfcUid.isNotEmpty) ? nfcUid : 'Not linked',
+                onTap: () => _showNfcCardDialog(context, nfcUid),
+              ),
+              _SettingsTile(
+                icon: Icons.notifications_outlined,
+                label: 'Notifications',
+                subtitle: 'Wallet, boarding & arrival alerts',
+                onTap: () => _showInfoSheet(
+                  context,
+                  title: 'Push & Live Alerts',
+                  message:
+                      'Real-time boarding alerts, fare receipts, low-balance reminders, and bus arrival notifications are active for this device.',
+                ),
+              ),
 
               // ── Theme Toggle Tile ──
               BlocBuilder<ThemeCubit, bool>(
@@ -145,8 +165,26 @@ class ProfileTab extends StatelessWidget {
               ),
 
               _SettingsTile(icon: Icons.lock_outline_rounded, label: 'Change Password', onTap: () => _showChangePasswordDialog(context)),
-              _SettingsTile(icon: Icons.help_outline_rounded, label: 'Help & Support', onTap: () {}),
-              _SettingsTile(icon: Icons.info_outline_rounded, label: 'About Smart Transit', onTap: () {}),
+              _SettingsTile(
+                icon: Icons.help_outline_rounded,
+                label: 'Help & Support',
+                onTap: () => _showInfoSheet(
+                  context,
+                  title: 'Help & Support',
+                  message:
+                      'Need assistance with a fare or top-up? Show your Passenger ID on the Wallet tab or contact Smart Transit Support at support@smart.transit.dilshandk.dev.',
+                ),
+              ),
+              _SettingsTile(
+                icon: Icons.info_outline_rounded,
+                label: 'About Smart Transit',
+                onTap: () => _showInfoSheet(
+                  context,
+                  title: 'Smart Transit Passenger',
+                  message:
+                      'Version 2.0 • Supports QR & NFC tap-on/tap-off boarding, live bus GPS tracking, PayHere Sri Lanka & Stripe top-ups.',
+                ),
+              ),
 
               const SizedBox(height: 16),
               Divider(color: isDark ? Colors.white.withOpacity(0.07) : Colors.black.withOpacity(0.07)),
@@ -316,6 +354,218 @@ class ProfileTab extends StatelessWidget {
           },
         );
       },
+    );
+  }
+
+  void _showEditProfileDialog(BuildContext context, String currentName) {
+    final nameCtrl = TextEditingController(text: currentName);
+    bool saving = false;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            'Edit Profile',
+            style: GoogleFonts.inter(
+              color: isDark ? Colors.white : Colors.black87,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: TextField(
+            controller: nameCtrl,
+            style: GoogleFonts.inter(color: isDark ? Colors.white : Colors.black87),
+            decoration: const InputDecoration(
+              labelText: 'Full Name',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF28A745)),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final trimmed = nameCtrl.text.trim();
+                      if (trimmed.isEmpty) return;
+                      setState(() => saving = true);
+                      try {
+                        await AuthRepository().updateProfile(fullName: trimmed);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          context.read<AuthBloc>().add(ReloadUserRequested());
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Profile updated successfully'),
+                              backgroundColor: Color(0xFF28A745),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setState(() => saving = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.toString().replaceAll('Exception: ', '')),
+                              backgroundColor: Colors.redAccent,
+                            ),
+                          );
+                        }
+                      }
+                    },
+              child: Text(
+                saving ? 'Saving...' : 'Save',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showNfcCardDialog(BuildContext context, String? currentUid) {
+    final uidCtrl = TextEditingController(text: currentUid ?? '');
+    bool saving = false;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            'Linked NFC Card',
+            style: GoogleFonts.inter(
+              color: isDark ? Colors.white : Colors.black87,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: TextField(
+            controller: uidCtrl,
+            style: GoogleFonts.inter(color: isDark ? Colors.white : Colors.black87),
+            decoration: const InputDecoration(
+              labelText: 'NFC Card UID (leave blank to unlink)',
+              hintText: 'e.g. ST-NFC-0042',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            if (currentUid != null && currentUid.isNotEmpty)
+              TextButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setState(() => saving = true);
+                        try {
+                          await AuthRepository().updateNfcCard(null);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (context.mounted) {
+                            context.read<AuthBloc>().add(ReloadUserRequested());
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('NFC card unlinked')),
+                            );
+                          }
+                        } catch (e) {
+                          setState(() => saving = false);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(e.toString().replaceAll('Exception: ', '')),
+                                backgroundColor: Colors.redAccent,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                child: const Text('Unlink', style: TextStyle(color: Colors.redAccent)),
+              ),
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF28A745)),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setState(() => saving = true);
+                      try {
+                        await AuthRepository().updateNfcCard(uidCtrl.text);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          context.read<AuthBloc>().add(ReloadUserRequested());
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('NFC card updated successfully'),
+                              backgroundColor: Color(0xFF28A745),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setState(() => saving = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.toString().replaceAll('Exception: ', '')),
+                              backgroundColor: Colors.redAccent,
+                            ),
+                          );
+                        }
+                      }
+                    },
+              child: Text(
+                saving ? 'Saving...' : 'Save',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showInfoSheet(
+    BuildContext context, {
+    required String title,
+    required String message,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          title,
+          style: GoogleFonts.inter(
+            color: isDark ? Colors.white : Colors.black87,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(
+          message,
+          style: GoogleFonts.inter(
+            color: isDark ? Colors.white70 : Colors.black54,
+            fontSize: 13,
+            height: 1.5,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK', style: TextStyle(color: Color(0xFF28A745))),
+          ),
+        ],
+      ),
     );
   }
 

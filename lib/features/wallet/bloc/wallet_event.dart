@@ -11,6 +11,11 @@ class CreatePaymentIntentRequested extends WalletEvent {
   const CreatePaymentIntentRequested(this.amount);
 }
 
+class InitPayHerePaymentRequested extends WalletEvent {
+  final double amount;
+  const InitPayHerePaymentRequested(this.amount);
+}
+
 class RefreshBalanceRequested extends WalletEvent {
   const RefreshBalanceRequested();
 }

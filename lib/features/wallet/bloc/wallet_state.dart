@@ -29,6 +29,17 @@ class PaymentIntentSuccess extends WalletState {
   });
 }
 
+class PayHereInitSuccess extends WalletState {
+  final Map<String, dynamic> paymentObject;
+  final double balance;
+  final List<Transaction> transactions;
+  const PayHereInitSuccess({
+    required this.paymentObject,
+    required this.balance,
+    required this.transactions,
+  });
+}
+
 class WalletError extends WalletState {
   final String message;
   const WalletError(this.message);

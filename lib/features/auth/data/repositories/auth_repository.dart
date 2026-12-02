@@ -137,4 +137,33 @@ class AuthRepository {
       throw Exception('An unexpected error occurred during password update.');
     }
   }
+
+  Future<void> updateProfile({required String fullName}) async {
+    try {
+      final response = await _apiClient.dio.patch(
+        '/auth/profile',
+        data: {'fullName': fullName.trim()},
+      );
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        throw Exception(response.data['message'] ?? 'Profile update failed');
+      }
+    } on DioException catch (e) {
+      throw Exception(e.response?.data?['message'] ?? 'Profile update failed');
+    }
+  }
+
+  Future<String?> updateNfcCard(String? nfcUid) async {
+    try {
+      final response = await _apiClient.dio.patch(
+        '/auth/nfc-card',
+        data: {'nfcUid': nfcUid?.trim().isNotEmpty == true ? nfcUid!.trim() : null},
+      );
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return response.data?['nfcUid'] as String?;
+      }
+      throw Exception(response.data?['message'] ?? 'NFC update failed');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data?['message'] ?? 'NFC update failed');
+    }
+  }
 }

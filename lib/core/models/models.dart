@@ -54,27 +54,55 @@ class PassengerProfile {
 class Transaction {
   final String id;
   final String type; // WALLET_TOPUP | JOURNEY_DEDUCTION
+  final String? paymentProvider; // STRIPE | PAYHERE
+  final String status; // PENDING | SUCCEEDED | FAILED
   final double amount;
   final DateTime createdAt;
   final String? stripePaymentIntentId;
+  final String? orderId;
+  final String? payherePaymentId;
 
   const Transaction({
     required this.id,
     required this.type,
+    this.paymentProvider,
+    this.status = 'SUCCEEDED',
     required this.amount,
     required this.createdAt,
     this.stripePaymentIntentId,
+    this.orderId,
+    this.payherePaymentId,
   });
 
   factory Transaction.fromJson(Map<String, dynamic> json) {
     return Transaction(
-      id: json['_id'] ?? '',
+      id: json['_id'] ?? json['id'] ?? '',
       type: json['type'] ?? '',
+      paymentProvider: json['paymentProvider'] as String?,
+      status: (json['status'] as String?) ?? 'SUCCEEDED',
       amount: _parseDecimal(json['amount']),
       createdAt: DateTime.tryParse(json['createdAt'] ?? '') ?? DateTime.now(),
-      stripePaymentIntentId: json['stripePaymentIntentId'],
+      stripePaymentIntentId: json['stripePaymentIntentId'] as String?,
+      orderId: json['orderId'] as String?,
+      payherePaymentId: json['payherePaymentId'] as String?,
     );
   }
 
   bool get isTopUp => type == 'WALLET_TOPUP';
+  bool get isPending => status == 'PENDING';
+  bool get isFailed => status == 'FAILED';
+  bool get isSucceeded => status == 'SUCCEEDED';
+
+  String get displayTitle {
+    if (!isTopUp) return 'Journey Deduction';
+    if (stripePaymentIntentId?.startsWith('sandbox_') == true) {
+      return 'Wallet Top Up (Sandbox)';
+    }
+    if (paymentProvider == 'PAYHERE' ||
+        (orderId?.startsWith('STPH-') ?? false) ||
+        payherePaymentId != null) {
+      return 'Wallet Top Up (PayHere)';
+    }
+    return 'Wallet Top Up (Stripe)';
+  }
 }
